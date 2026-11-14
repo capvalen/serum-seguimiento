@@ -14,6 +14,8 @@ export interface Env {
 interface Servicio {
   servicio: string
   abreviatura: string
+  /** Tipo de servicio: interno (`int`) o externo (`ext`). */
+  tipo?: 'int' | 'ext'
 }
 
 /** Datos del establecimiento de salud del usuario. */
@@ -60,18 +62,18 @@ interface DatosUsuario {
 
 /** Estructura por defecto que se crea cuando el correo no existe en el KV. */
 const SERVICIOS_POR_DEFECTO: Servicio[] = [
-  { servicio: 'triaje', abreviatura: '' },
-  { servicio: 'enfermedades no transmisibles', abreviatura: 'enf no tr.' },
-  { servicio: 'Control de Crecimiento y Desarrollo', abreviatura: 'CRED' },
-  { servicio: 'tuberculosis', abreviatura: 'tb' },
-  { servicio: 'visita domiciliaria', abreviatura: 'visita dom.' },
-  { servicio: 'inmunización', abreviatura: '' },
-  { servicio: 'Etapa joven', abreviatura: 'joven' },
-  { servicio: 'enfermería', abreviatura: '' },
-  { servicio: 'campaña de vacunación', abreviatura: 'campaña vac.' },
-  { servicio: 'Capacitación', abreviatura: '' },
-  { servicio: 'adolescente', abreviatura: '' },
-  { servicio: 'tópico', abreviatura: '' },
+  { servicio: 'triaje', abreviatura: '', tipo: 'int' },
+  { servicio: 'enfermedades no transmisibles', abreviatura: 'enf no tr.', tipo: 'int' },
+  { servicio: 'Control de Crecimiento y Desarrollo', abreviatura: 'CRED', tipo: 'int' },
+  { servicio: 'tuberculosis', abreviatura: 'tb', tipo: 'int' },
+  { servicio: 'visita domiciliaria', abreviatura: 'visita dom.', tipo: 'ext' },
+  { servicio: 'inmunización', abreviatura: '', tipo: 'ext' },
+  { servicio: 'Etapa joven', abreviatura: 'joven', tipo: 'int' },
+  { servicio: 'enfermería', abreviatura: '', tipo: 'int' },
+  { servicio: 'campaña de vacunación', abreviatura: 'campaña vac.', tipo: 'ext' },
+  { servicio: 'Capacitación', abreviatura: '', tipo: 'ext' },
+  { servicio: 'adolescente', abreviatura: '', tipo: 'int' },
+  { servicio: 'tópico', abreviatura: '', tipo: 'int' },
 ]
 
 const app = new Hono<{ Bindings: Env }>()
@@ -107,12 +109,12 @@ export function eliminarAtencion(
 
 /**
  * Normaliza el nombre de un servicio: primera letra en mayúscula y el resto
- * en minúscula (ej. "enfermedades NO transmisibles" -> "Enfermedades no transmisibles").
+ * tal como se ingresó (ej. "enfermedades NO transmisibles" -> "Enfermedades NO transmisibles").
  */
 export function normalizarServicio(nombre: string) {
   const limpio = nombre.trim()
   if (!limpio) return ''
-  return limpio.charAt(0).toUpperCase() + limpio.slice(1).toLowerCase()
+  return limpio.charAt(0).toUpperCase() + limpio.slice(1)
 }
 
 /**

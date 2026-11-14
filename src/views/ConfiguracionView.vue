@@ -11,6 +11,7 @@ import {
   IconShieldCheck,
   IconDeviceFloppy,
   IconStethoscope,
+  IconCheck,
 } from '@tabler/icons-vue'
 import {
   useUsuarioStore,
@@ -37,6 +38,11 @@ const eliminando = ref(false)
 const lista = computed(() =>
   [...usuario.servicios].sort((a, b) => a.servicio.localeCompare(b.servicio)),
 )
+
+/** Primera letra en mayúscula y el resto tal como se ingresó. */
+function capitalizar(texto: string) {
+  return texto.charAt(0).toUpperCase() + texto.slice(1)
+}
 
 function abrirCrear() {
   modal.value = {}
@@ -178,6 +184,11 @@ async function guardarEstablecimiento() {
               :class="{ activo: form.tipoSerum === 'remunerada' }"
               @click="form.tipoSerum = 'remunerada'"
             >
+              <IconCheck
+                v-if="form.tipoSerum === 'remunerada'"
+                :size="16"
+                stroke-width="2"
+              />
               Remunerada
             </button>
             <button
@@ -187,6 +198,11 @@ async function guardarEstablecimiento() {
               :class="{ activo: form.tipoSerum === 'equivalente' }"
               @click="form.tipoSerum = 'equivalente'"
             >
+              <IconCheck
+                v-if="form.tipoSerum === 'equivalente'"
+                :size="16"
+                stroke-width="2"
+              />
               Equivalente
             </button>
           </div>
@@ -216,8 +232,10 @@ async function guardarEstablecimiento() {
         <ul v-if="lista.length" class="lista">
           <li v-for="s in lista" :key="s.servicio">
             <div class="info">
-              <span class="nombre">{{ s.servicio }}</span>
-              <span v-if="s.abreviatura" class="abrev">{{ s.abreviatura }}</span>
+              <span class="nombre">{{ capitalizar(s.servicio) }}</span>
+              <span v-if="s.abreviatura" class="abrev">{{
+                s.abreviatura.toUpperCase()
+              }}</span>
             </div>
             <div class="ops">
               <button type="button" class="op" title="Editar" @click="abrirEditar(s)">
@@ -252,7 +270,7 @@ async function guardarEstablecimiento() {
         <h2>Eliminar servicio</h2>
         <p>
           ¿Seguro que quieres eliminar
-          <strong>{{ porEliminar.servicio }}</strong>?
+          <strong>{{ capitalizar(porEliminar.servicio) }}</strong>?
         </p>
         <p class="nota">Las atenciones ya registradas no se borrarán.</p>
 

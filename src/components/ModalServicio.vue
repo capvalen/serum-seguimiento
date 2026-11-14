@@ -91,7 +91,8 @@ async function guardar() {
       </label>
 
       <p class="ayuda">
-        El nombre se guarda con la primera letra en mayúscula y el resto en minúscula.
+        El nombre se guarda con la primera letra en mayúscula y el resto tal como
+        lo escribas. La abreviatura se muestra en mayúsculas.
       </p>
 
       <div class="acciones">
