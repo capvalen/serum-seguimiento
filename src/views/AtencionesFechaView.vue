@@ -10,12 +10,14 @@ import {
   IconTrash,
 } from '@tabler/icons-vue'
 import { useUsuarioStore, type ReporteDia } from '@/stores/usuario'
+import { useToastStore } from '@/stores/toast'
 import AgregarAtencion from '@/components/AgregarAtencion.vue'
 import EditarAtencion from '@/components/EditarAtencion.vue'
 
 const route = useRoute()
 const router = useRouter()
 const usuario = useUsuarioStore()
+const toast = useToastStore()
 
 const fecha = computed(() => String(route.params.fecha))
 const cargando = ref(false)
@@ -68,6 +70,31 @@ const tieneRegistros = computed(
 )
 
 const eliminandoActividad = ref<string | null>(null)
+const retirandoDia = ref(false)
+
+/** Retira el día del listado cuando no tiene ningún registro. */
+async function retirarDia() {
+  if (!usuario.correo) return
+  retirandoDia.value = true
+  try {
+    const res = await fetch(
+      `/api/dia/${encodeURIComponent(usuario.correo)}`,
+      {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ fecha: fecha.value }),
+      },
+    )
+    if (!res.ok) throw new Error(`HTTP ${res.status}`)
+    toast.mostrar('Día retirado')
+    router.push('/bienvenido')
+  } catch (error) {
+    console.error('Error al retirar el día:', error)
+    toast.mostrar('No se pudo retirar el día', 'error')
+  } finally {
+    retirandoDia.value = false
+  }
+}
 
 async function eliminarOtraActividad(actividad: string) {
   if (!usuario.correo) return
@@ -220,6 +247,16 @@ watch(fecha, cargar)
       <div v-else class="vacio">
         <IconMessageCircleSearch :size="40" stroke-width="1.5" />
         <p>No hay registros.</p>
+        <button
+          v-if="reporte"
+          type="button"
+          class="btn-retirar-dia"
+          :disabled="retirandoDia"
+          @click="retirarDia"
+        >
+          <IconTrash :size="16" stroke-width="1.5" />
+          {{ retirandoDia ? 'Retirando...' : 'Retirar día' }}
+        </button>
       </div>
     </div>
 
@@ -445,6 +482,24 @@ watch(fecha, cargar)
 }
 
 .btn-eliminar-actividad:hover:not(:disabled) {
+  transform: none;
+  box-shadow: none;
+  background: #fdecec;
+}
+
+.btn-retirar-dia {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin-top: 0.25rem;
+  padding: 0.4rem 0.75rem;
+  font-size: 0.85rem;
+  background: transparent;
+  color: var(--med-error);
+  border: 1.5px solid #f2c4c4;
+}
+
+.btn-retirar-dia:hover:not(:disabled) {
   transform: none;
   box-shadow: none;
   background: #fdecec;

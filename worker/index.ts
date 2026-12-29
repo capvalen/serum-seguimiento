@@ -450,6 +450,28 @@ app.get('/api/reporte/:correo/mes/:anioMes', async (c) => {
   )
 })
 
+/**
+ * DELETE /api/dia/:correo
+ *
+ * Retira un día del registro de atenciones (para días que quedaron sin
+ * atenciones ni otras actividades). Body JSON: `{ fecha }`
+ */
+app.delete('/api/dia/:correo', async (c) => {
+  const correo = c.req.param('correo')
+
+  const existente = await c.env.kv_serums.get(correo)
+  if (!existente) return c.json({ error: 'No hay datos para ese correo' }, 404)
+
+  const body = await c.req.json<{ fecha: string }>()
+  if (!body.fecha) return c.json({ error: 'Datos incompletos' }, 400)
+
+  const datos = normalizarDatos(JSON.parse(existente) as DatosUsuario)
+  delete datos.atenciones[body.fecha]
+  await c.env.kv_serums.put(correo, JSON.stringify(datos))
+
+  return c.json({ ok: true })
+})
+
 /* -------------------------------------------------------------------------- */
 /*  Catálogo de servicios                                                      */
 /* -------------------------------------------------------------------------- */

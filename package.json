@@ -1,6 +1,6 @@
 {
   "name": "serum-seguimiento",
-  "version": "0.2",
+  "version": "0.2b",
   "private": true,
   "type": "module",
   "scripts": {
