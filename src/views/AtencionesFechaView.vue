@@ -7,6 +7,7 @@ import {
   IconChevronRight,
   IconUsers,
   IconMessageCircleSearch,
+  IconTrash,
 } from '@tabler/icons-vue'
 import { useUsuarioStore, type ReporteDia } from '@/stores/usuario'
 import AgregarAtencion from '@/components/AgregarAtencion.vue'
@@ -55,6 +56,39 @@ const filas = computed(() => {
     .map(([servicio, atendidos]) => ({ servicio, atendidos }))
     .sort((a, b) => b.atendidos - a.atendidos || a.servicio.localeCompare(b.servicio))
 })
+
+/** Otras actividades registradas en el día. */
+const otrasActividades = computed(() => reporte.value?.otrasActividades ?? [])
+
+/** ¿El día tiene alguna atención o alguna otra actividad? */
+const tieneRegistros = computed(
+  () =>
+    Boolean(reporte.value) &&
+    ((reporte.value?.total ?? 0) > 0 || otrasActividades.value.length > 0),
+)
+
+const eliminandoActividad = ref<string | null>(null)
+
+async function eliminarOtraActividad(actividad: string) {
+  if (!usuario.correo) return
+  eliminandoActividad.value = actividad
+  try {
+    const res = await fetch(
+      `/api/otras-actividades-dia/${encodeURIComponent(usuario.correo)}`,
+      {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ fecha: fecha.value, actividad }),
+      },
+    )
+    if (!res.ok) throw new Error(`HTTP ${res.status}`)
+    await cargar()
+  } catch (error) {
+    console.error('Error al eliminar la actividad:', error)
+  } finally {
+    eliminandoActividad.value = null
+  }
+}
 
 async function cargar() {
   if (!usuario.correo) return
@@ -138,8 +172,8 @@ watch(fecha, cargar)
       </header>
       <p v-if="cargando" class="estado">Cargando...</p>
 
-      <template v-else-if="reporte && reporte.total > 0">
-        <div class="total">
+      <template v-else-if="tieneRegistros">
+        <div v-if="reporte && reporte.total > 0" class="total">
           <span class="total-etiqueta">
             <IconUsers :size="22" stroke-width="1.5" />
             Total de atendidos
@@ -147,19 +181,40 @@ watch(fecha, cargar)
           <span class="total-numero">{{ reporte.total }}</span>
         </div>
 
-        <p class="subtitulo">Servicios realizados:</p>
+        <template v-if="filas.length">
+          <p class="subtitulo">Servicios realizados:</p>
 
-        <ul class="lista">
-          <li v-for="f in filas" :key="f.servicio">
-            <button type="button" class="fila" @click="seleccion = f">
-              <span class="fila-izq">
-                <IconChevronRight :size="18" stroke-width="1.5" class="chevron" />
-                <span class="nombre">{{ f.servicio }}</span>
-              </span>
-              <span class="valor">{{ f.atendidos }}</span>
-            </button>
-          </li>
-        </ul>
+          <ul class="lista">
+            <li v-for="f in filas" :key="f.servicio">
+              <button type="button" class="fila" @click="seleccion = f">
+                <span class="fila-izq">
+                  <IconChevronRight :size="18" stroke-width="1.5" class="chevron" />
+                  <span class="nombre">{{ f.servicio }}</span>
+                </span>
+                <span class="valor">{{ f.atendidos }}</span>
+              </button>
+            </li>
+          </ul>
+        </template>
+
+        <template v-if="otrasActividades.length">
+          <p class="subtitulo">Otras actividades:</p>
+
+          <ul class="lista">
+            <li v-for="a in otrasActividades" :key="a" class="actividad-fila">
+              <span class="nombre">{{ a }}</span>
+              <button
+                type="button"
+                class="btn-eliminar-actividad"
+                title="Eliminar actividad"
+                :disabled="eliminandoActividad === a"
+                @click="eliminarOtraActividad(a)"
+              >
+                <IconTrash :size="16" stroke-width="1.5" />
+              </button>
+            </li>
+          </ul>
+        </template>
       </template>
 
       <div v-else class="vacio">
@@ -371,6 +426,28 @@ watch(fecha, cargar)
   font-weight: 700;
   color: var(--med-blue-600);
   white-space: nowrap;
+}
+
+.actividad-fila {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.95rem 0.5rem;
+}
+
+.btn-eliminar-actividad {
+  padding: 0.35rem;
+  display: flex;
+  background: transparent;
+  color: var(--med-error);
+  border: 1.5px solid #f2c4c4;
+}
+
+.btn-eliminar-actividad:hover:not(:disabled) {
+  transform: none;
+  box-shadow: none;
+  background: #fdecec;
 }
 
 .vacio {

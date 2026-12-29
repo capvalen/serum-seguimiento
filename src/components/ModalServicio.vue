@@ -22,6 +22,7 @@ const toast = useToastStore()
 const esEdicion = Boolean(props.servicio)
 const nombre = ref(props.servicio?.servicio ?? '')
 const abreviatura = ref(props.servicio?.abreviatura ?? '')
+const tipo = ref<'int' | 'ext'>(props.servicio?.tipo === 'ext' ? 'ext' : 'int')
 const guardando = ref(false)
 
 function cerrar() {
@@ -41,6 +42,7 @@ async function guardar() {
         servicioOriginal: props.servicio?.servicio,
         servicio: nombre.value,
         abreviatura: abreviatura.value,
+        tipo: tipo.value,
       }),
     })
 
@@ -89,6 +91,27 @@ async function guardar() {
           @keyup.enter="guardar"
         />
       </label>
+
+      <div class="switch" role="tablist" aria-label="Tipo de servicio">
+        <button
+          type="button"
+          role="tab"
+          :aria-selected="tipo === 'int'"
+          :class="{ activo: tipo === 'int' }"
+          @click="tipo = 'int'"
+        >
+          Intramural
+        </button>
+        <button
+          type="button"
+          role="tab"
+          :aria-selected="tipo === 'ext'"
+          :class="{ activo: tipo === 'ext' }"
+          @click="tipo = 'ext'"
+        >
+          Extramural
+        </button>
+      </div>
 
       <p class="ayuda">
         El nombre se guarda con la primera letra en mayúscula y el resto tal como
@@ -213,5 +236,41 @@ async function guardar() {
 .secundario:hover:not(:disabled) {
   background: var(--med-blue-50);
   box-shadow: none;
+}
+
+.switch {
+  display: flex;
+  width: 100%;
+  padding: 0.25rem;
+  gap: 0.25rem;
+  background: var(--med-blue-100);
+  border: 1px solid var(--med-border);
+  border-radius: var(--med-radius-sm);
+}
+
+.switch button {
+  flex: 1;
+  padding: 0.45rem 0.75rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--med-blue-700);
+  background: transparent;
+  box-shadow: none;
+  border-radius: calc(var(--med-radius-sm) - 3px);
+}
+
+.switch button:hover:not(.activo) {
+  transform: none;
+  box-shadow: none;
+  background: rgba(255, 255, 255, 0.6);
+}
+
+.switch button.activo {
+  background: var(--med-surface);
+  box-shadow: var(--med-shadow);
+}
+
+.switch button.activo:hover {
+  transform: none;
 }
 </style>

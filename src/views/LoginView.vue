@@ -2,10 +2,15 @@
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { IconStethoscope, IconMail, IconLogin2 } from '@tabler/icons-vue'
-import { useUsuarioStore, type Servicio } from '@/stores/usuario'
+import { useUsuarioStore, type Establecimiento, type Servicio } from '@/stores/usuario'
+import pkg from '../../package.json'
+
+const version = pkg.version
 
 interface DatosUsuario {
   servicios: Servicio[]
+  establecimiento?: Partial<Establecimiento>
+  otrasActividades?: string[]
 }
 
 const router = useRouter()
@@ -23,8 +28,13 @@ async function iniciar() {
     const res = await fetch(`/api/datos/${encodeURIComponent(correo.value)}`)
     const datos: DatosUsuario = await res.json()
 
-    // Guarda los servicios en el store global de Pinia.
-    usuario.setDatos(correo.value, datos.servicios ?? [])
+    // Guarda los servicios, establecimiento y otras actividades en el store global de Pinia.
+    usuario.setDatos(
+      correo.value,
+      datos.servicios ?? [],
+      datos.establecimiento,
+      datos.otrasActividades ?? [],
+    )
 
     // Navega a la pantalla de bienvenida.
     router.push('/bienvenido')
@@ -57,6 +67,8 @@ async function iniciar() {
           {{ cargando ? 'Cargando...' : 'Iniciar' }}
         </button>
       </form>
+
+      <p class="version">v. {{ version }}</p>
     </div>
   </main>
 </template>
@@ -128,5 +140,11 @@ button {
   align-items: center;
   justify-content: center;
   gap: 0.5rem;
+}
+
+.version {
+  margin: 0;
+  font-size: 0.75rem;
+  color: var(--med-text-muted);
 }
 </style>

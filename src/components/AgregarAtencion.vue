@@ -10,6 +10,7 @@ import {
   IconStethoscope,
   IconUsers,
   IconDeviceFloppy,
+  IconClipboardList,
 } from '@tabler/icons-vue'
 import { useUsuarioStore } from '@/stores/usuario'
 import { useToastStore } from '@/stores/toast'
@@ -47,6 +48,10 @@ const mes = ref(hoy.getMonth() + 1)
 const anio = ref(hoy.getFullYear())
 const servicio = ref('')
 const atendidos = ref<number | null>(null)
+const actividad = ref('')
+
+/** Tipo de registro: atención con paciente u otra actividad sin pacientes. */
+const modo = ref<'atencion' | 'actividad'>('atencion')
 
 /** Años desde 2026 hasta el año actual (inclusive). */
 const anios = computed(() => {
@@ -77,6 +82,13 @@ const serviciosOrdenados = computed(() =>
   [...usuario.servicios]
     .sort((a, b) => a.servicio.localeCompare(b.servicio))
     .map((s) => ({ valor: s.servicio, label: capitalizar(s.servicio) })),
+)
+
+/** Otras actividades ordenadas alfabéticamente (asc). */
+const actividadesOrdenadas = computed(() =>
+  [...usuario.otrasActividades]
+    .sort((a, b) => a.localeCompare(b))
+    .map((a) => ({ valor: a, label: capitalizar(a) })),
 )
 
 /** Fecha ISO `YYYY-MM-DD` de la selección actual. */
@@ -141,8 +153,10 @@ function abrir() {
   anio.value = anioAbierto
   mes.value = mesAbierto
   dia.value = Math.min(Math.max(diaAbierto, 1), maxDia)
+  modo.value = 'atencion'
   servicio.value = serviciosOrdenados.value[0]?.valor ?? ''
   atendidos.value = null
+  actividad.value = actividadesOrdenadas.value[0]?.valor ?? ''
   abierto.value = true
 }
 
@@ -161,30 +175,51 @@ function cerrar() {
 async function guardar() {
   // Evita doble ejecución (Enter + click, o doble Enter).
   if (guardando.value) return
-  if (!servicio.value || atendidos.value === null || atendidos.value < 0) return
+
+  if (modo.value === 'atencion') {
+    if (!servicio.value || atendidos.value === null || atendidos.value < 0) return
+  } else if (!actividad.value) {
+    return
+  }
 
   guardando.value = true
   try {
-    const res = await fetch(
-      `/api/atenciones/${encodeURIComponent(usuario.correo)}`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          fecha: claveFecha.value,
-          // Se envía con la primera letra en mayúscula y el resto tal cual.
-          servicio: capitalizar(servicio.value),
-          atendidos: atendidos.value,
-        }),
-      },
-    )
-    if (!res.ok) throw new Error(`HTTP ${res.status}`)
+    if (modo.value === 'atencion') {
+      const res = await fetch(
+        `/api/atenciones/${encodeURIComponent(usuario.correo)}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            fecha: claveFecha.value,
+            // Se envía con la primera letra en mayúscula y el resto tal cual.
+            servicio: capitalizar(servicio.value),
+            atendidos: atendidos.value,
+          }),
+        },
+      )
+      if (!res.ok) throw new Error(`HTTP ${res.status}`)
+      toast.mostrar('Atención registrada')
+    } else {
+      const res = await fetch(
+        `/api/otras-actividades-dia/${encodeURIComponent(usuario.correo)}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            fecha: claveFecha.value,
+            actividad: capitalizar(actividad.value),
+          }),
+        },
+      )
+      if (!res.ok) throw new Error(`HTTP ${res.status}`)
+      toast.mostrar('Actividad registrada')
+    }
 
-    toast.mostrar('Atención registrada')
     emit('guardado', claveFecha.value)
     cerrar()
   } catch (error) {
-    console.error('Error al registrar la atención:', error)
+    console.error('Error al registrar:', error)
     toast.mostrar('No se pudo registrar', 'error')
   } finally {
     guardando.value = false
@@ -217,11 +252,32 @@ onMounted(() => {
     <div v-if="abierto" class="overlay" @click.self="cerrar">
       <form class="modal med-card" role="dialog" aria-modal="true" @submit.prevent="guardar">
         <header class="modal-head">
-          <h2>Agregar atención</h2>
+          <h2>{{ modo === 'atencion' ? 'Agregar atención' : 'Agregar otra actividad' }}</h2>
           <button type="button" class="cerrar" title="Cerrar" @click="cerrar">
             <IconX :size="18" stroke-width="1.5" />
           </button>
         </header>
+
+        <div class="modo-switch" role="tablist" aria-label="Tipo de registro">
+          <button
+            type="button"
+            role="tab"
+            :aria-selected="modo === 'atencion'"
+            :class="{ activo: modo === 'atencion' }"
+            @click="modo = 'atencion'"
+          >
+            Atención con paciente
+          </button>
+          <button
+            type="button"
+            role="tab"
+            :aria-selected="modo === 'actividad'"
+            :class="{ activo: modo === 'actividad' }"
+            @click="modo = 'actividad'"
+          >
+            Otras actividades
+          </button>
+        </div>
 
         <div class="campo-fila">
           <label>
@@ -257,30 +313,52 @@ onMounted(() => {
           <p class="fecha-seleccionada">Fecha seleccionada: {{ fechaLarga }}</p>
         </div>
 
-        <label class="campo-ancho">
-          <IconStethoscope :size="18" stroke-width="1.5" />
-          <select v-model="servicio">
-            <option v-for="s in serviciosOrdenados" :key="s.valor" :value="s.valor">
-              {{ s.label }}
-            </option>
-          </select>
-        </label>
+        <template v-if="modo === 'atencion'">
+          <label class="campo-ancho">
+            <IconStethoscope :size="18" stroke-width="1.5" />
+            <select v-model="servicio">
+              <option v-for="s in serviciosOrdenados" :key="s.valor" :value="s.valor">
+                {{ s.label }}
+              </option>
+            </select>
+          </label>
 
-        <label class="campo-ancho">
-          <IconUsers :size="18" stroke-width="1.5" />
-          <input
-            v-model.number="atendidos"
-            type="number"
-            min="0"
-            placeholder="Número de atendidos"
-          />
-        </label>
+          <label class="campo-ancho">
+            <IconUsers :size="18" stroke-width="1.5" />
+            <input
+              v-model.number="atendidos"
+              type="number"
+              min="0"
+              placeholder="Número de atendidos"
+            />
+          </label>
+        </template>
+
+        <template v-else>
+          <label class="campo-ancho">
+            <IconClipboardList :size="18" stroke-width="1.5" />
+            <select v-model="actividad">
+              <option v-for="a in actividadesOrdenadas" :key="a.valor" :value="a.valor">
+                {{ a.label }}
+              </option>
+            </select>
+          </label>
+          <p v-if="!actividadesOrdenadas.length" class="sin-actividades">
+            No hay otras actividades en el catálogo. Agrégalas en
+            Configuración → Otras actividades.
+          </p>
+        </template>
 
         <div class="acciones">
           <button type="button" class="secundario" @click="cerrar">Cancelar</button>
           <button
             type="submit"
-            :disabled="guardando || !servicio || atendidos === null"
+            :disabled="
+              guardando ||
+              (modo === 'atencion'
+                ? !servicio || atendidos === null
+                : !actividad)
+            "
           >
             <IconDeviceFloppy :size="18" stroke-width="1.5" />
             {{ guardando ? 'Guardando...' : 'Guardar' }}
@@ -501,6 +579,44 @@ onMounted(() => {
 .campo-fila select,
 .campo-ancho select {
   cursor: pointer;
+}
+
+.modo-switch {
+  display: flex;
+  width: 100%;
+  padding: 0.25rem;
+  gap: 0.25rem;
+  background: var(--med-blue-100);
+  border: 1px solid var(--med-border);
+  border-radius: var(--med-radius-sm);
+}
+
+.modo-switch button {
+  flex: 1;
+  padding: 0.5rem 0.75rem;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--med-blue-700);
+  background: transparent;
+  box-shadow: none;
+  border-radius: calc(var(--med-radius-sm) - 3px);
+}
+
+.modo-switch button:hover:not(.activo) {
+  transform: none;
+  background: rgba(255, 255, 255, 0.6);
+}
+
+.modo-switch button.activo {
+  background: var(--med-surface);
+  box-shadow: var(--med-shadow);
+}
+
+.sin-actividades {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--med-text-muted);
+  text-align: left;
 }
 
 .campo-dia {

@@ -5,6 +5,9 @@ import { IconCalendarMonth, IconCalendar, IconVaccine, IconMessageCircleSearch, 
 import { useUsuarioStore, type ReporteMes } from '@/stores/usuario'
 import { useToastStore } from '@/stores/toast'
 import AgregarAtencion from '@/components/AgregarAtencion.vue'
+import pkg from '../../package.json'
+
+const version = pkg.version
 
 const router = useRouter()
 const usuario = useUsuarioStore()
@@ -57,12 +60,26 @@ function etiquetaFecha(fechaISO: string) {
   return `${capitalizar(valor('weekday'))}, ${valor('day')} de ${mes}.`
 }
 
-/** Días del mes con registros, ordenados cronológicamente. */
+/** Días del mes con registros (atenciones u otras actividades), cronológicos. */
 const diasDelMes = computed(() => {
   const dias = usuario.reporteMes?.dias ?? {}
-  return Object.entries(dias)
-    .sort(([a], [b]) => a.localeCompare(b))
-    .map(([fecha, total]) => ({ fecha, etiqueta: etiquetaFecha(fecha), total }))
+  const otras = usuario.reporteMes?.otrasActividades ?? {}
+  const fechas = new Set([...Object.keys(dias), ...Object.keys(otras)])
+  return [...fechas]
+    .sort((a, b) => a.localeCompare(b))
+    .map((fecha) => ({
+      fecha,
+      etiqueta: etiquetaFecha(fecha),
+      total: dias[fecha] ?? 0,
+      actividades: otras[fecha] ?? [],
+    }))
+})
+
+/** ¿El mes tiene alguna atención o alguna otra actividad? */
+const hayRegistros = computed(() => {
+  const r = usuario.reporteMes
+  if (!r) return false
+  return r.total > 0 || Object.keys(r.otrasActividades ?? {}).length > 0
 })
 
 /** Servicios del mes ordenados por total (desc) y luego por nombre. */
@@ -153,7 +170,7 @@ async function exportar() {
     <div class="med-card">
       <IconVaccine :size="40" class="logo" stroke-width="1.5" />
       <h1>Bienvenido</h1>
-      <p v-if="usuario.correo" class="correo">{{ usuario.correo }}</p>
+      <p v-if="usuario.correo" class="correo">{{ usuario.correo }} · v. {{ version }}</p>
 
       <img src="/joy.webp" alt="Joy" class="joy" />
 
@@ -178,11 +195,11 @@ async function exportar() {
       </div>
 
       <p v-if="cargando" class="estado">Buscando registros...</p>
-      <div v-else-if="usuario.reporteMes && usuario.reporteMes.total === 0" class="vacio">
+      <div v-else-if="usuario.reporteMes && !hayRegistros" class="vacio">
         <IconMessageCircleSearch :size="40" stroke-width="1.5" />
         <p>No hay registros.</p>
       </div>
-      <template v-else-if="usuario.reporteMes && usuario.reporteMes.total > 0">
+      <template v-else-if="usuario.reporteMes && hayRegistros">
         <div class="switch" role="tablist">
           <button
             type="button"
@@ -222,8 +239,13 @@ async function exportar() {
           <li v-for="d in diasDelMes" :key="d.fecha">
             <RouterLink :to="`/atenciones/${d.fecha}`" class="dia">
               <span class="dia-fecha">{{ d.etiqueta }}</span>
-              <span class="dia-total">
-                {{ d.total }} {{ d.total === 1 ? 'atención' : 'atenciones' }}
+              <span class="dia-datos">
+                <span v-if="d.total > 0" class="dia-total">
+                  {{ d.total }} {{ d.total === 1 ? 'atención' : 'atenciones' }}
+                </span>
+                <span v-if="d.actividades.length" class="dia-actividades">
+                  {{ d.actividades.join(', ') }}
+                </span>
               </span>
             </RouterLink>
           </li>
@@ -470,6 +492,19 @@ h1 {
   font-weight: 700;
   color: var(--med-blue-600);
   white-space: nowrap;
+}
+
+.dia-datos {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.1rem;
+  white-space: nowrap;
+}
+
+.dia-actividades {
+  font-size: 0.8rem;
+  color: var(--med-text-muted);
 }
 
 .total-final {

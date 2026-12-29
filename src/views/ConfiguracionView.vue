@@ -8,10 +8,20 @@ import {
   IconAlertTriangle,
   IconCalendar,
   IconBuildingHospital,
+  IconNetwork,
+  IconSitemap,
+  IconCertificate,
+  IconUser,
+  IconBriefcase,
+  IconId,
+  IconMapPin,
+  IconCalendarEvent,
   IconShieldCheck,
   IconDeviceFloppy,
   IconStethoscope,
   IconCheck,
+  IconRefresh,
+  IconClipboardList,
 } from '@tabler/icons-vue'
 import {
   useUsuarioStore,
@@ -20,12 +30,16 @@ import {
 } from '@/stores/usuario'
 import { useToastStore } from '@/stores/toast'
 import ModalServicio from '@/components/ModalServicio.vue'
+import ModalActividad from '@/components/ModalActividad.vue'
+import pkg from '../../package.json'
+
+const version = pkg.version
 
 const usuario = useUsuarioStore()
 const toast = useToastStore()
 
 /** Pestaña activa. */
-const pestana = ref<'establecimiento' | 'servicios'>('establecimiento')
+const pestana = ref<'establecimiento' | 'servicios' | 'actividades'>('establecimiento')
 
 /** null = modal cerrado; { servicio } = modal de edición. */
 const modal = ref<{ servicio?: Servicio } | null>(null)
@@ -33,10 +47,24 @@ const modal = ref<{ servicio?: Servicio } | null>(null)
 /** Servicio pendiente de confirmar eliminación. */
 const porEliminar = ref<Servicio | null>(null)
 const eliminando = ref(false)
+const refrescando = ref(false)
+const cambiandoTipo = ref<string | null>(null)
+
+/** Modal de otra actividad (null = cerrado; {} = crear; { actividad } = editar). */
+const modalActividad = ref<{ actividad?: string } | null>(null)
+
+/** Actividad pendiente de confirmar eliminación. */
+const porEliminarActividad = ref<string | null>(null)
+const eliminandoActividad = ref(false)
 
 /** Servicios ordenados alfabéticamente. */
 const lista = computed(() =>
   [...usuario.servicios].sort((a, b) => a.servicio.localeCompare(b.servicio)),
+)
+
+/** Otras actividades ordenadas alfabéticamente. */
+const listaActividades = computed(() =>
+  [...usuario.otrasActividades].sort((a, b) => a.localeCompare(b)),
 )
 
 /** Primera letra en mayúscula y el resto tal como se ingresó. */
@@ -76,6 +104,96 @@ async function eliminar() {
   } finally {
     eliminando.value = false
     porEliminar.value = null
+  }
+}
+
+async function refrescarServicios() {
+  refrescando.value = true
+  try {
+    const res = await fetch(
+      `/api/servicios/${encodeURIComponent(usuario.correo)}/refrescar`,
+      { method: 'POST' },
+    )
+    const datos = (await res.json()) as { servicios?: Servicio[]; error?: string }
+    if (!res.ok) throw new Error(datos.error ?? `HTTP ${res.status}`)
+
+    usuario.setServicios(datos.servicios ?? [])
+    toast.mostrar('Servicios actualizados')
+  } catch (error) {
+    console.error('Error al refrescar los servicios:', error)
+    toast.mostrar('No se pudo refrescar', 'error')
+  } finally {
+    refrescando.value = false
+  }
+}
+
+async function cambiarTipo(s: Servicio, nuevoTipo: 'int' | 'ext') {
+  if (s.tipo === nuevoTipo) return
+
+  cambiandoTipo.value = s.servicio
+  try {
+    const res = await fetch(
+      `/api/servicios/${encodeURIComponent(usuario.correo)}`,
+      {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          servicioOriginal: s.servicio,
+          servicio: s.servicio,
+          abreviatura: s.abreviatura,
+          tipo: nuevoTipo,
+        }),
+      },
+    )
+    const datos = (await res.json()) as { servicios?: Servicio[]; error?: string }
+    if (!res.ok) throw new Error(datos.error ?? `HTTP ${res.status}`)
+
+    usuario.setServicios(datos.servicios ?? [])
+  } catch (error) {
+    console.error('Error al cambiar el tipo del servicio:', error)
+    toast.mostrar('No se pudo actualizar el tipo', 'error')
+  } finally {
+    cambiandoTipo.value = null
+  }
+}
+
+/* --------------------------- Otras actividades --------------------------- */
+
+function abrirCrearActividad() {
+  modalActividad.value = {}
+}
+
+function abrirEditarActividad(actividad: string) {
+  modalActividad.value = { actividad }
+}
+
+async function eliminarActividad() {
+  if (!porEliminarActividad.value) return
+
+  eliminandoActividad.value = true
+  try {
+    const res = await fetch(
+      `/api/otras-actividades/${encodeURIComponent(usuario.correo)}`,
+      {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ actividad: porEliminarActividad.value }),
+      },
+    )
+    const datos = (await res.json()) as {
+      otrasActividades?: string[]
+      error?: string
+    }
+    if (!res.ok) throw new Error(datos.error ?? `HTTP ${res.status}`)
+
+    usuario.setOtrasActividades(datos.otrasActividades ?? [])
+    toast.mostrar('Actividad eliminada')
+  } catch (error) {
+    console.error('Error al eliminar la actividad:', error)
+    toast.mostrar('No se pudo eliminar', 'error')
+  } finally {
+    eliminandoActividad.value = false
+    porEliminarActividad.value = null
   }
 }
 
@@ -128,7 +246,7 @@ async function guardarEstablecimiento() {
         <IconSettings :size="34" class="logo" stroke-width="1.5" />
         <div>
           <h1>Configuraciones</h1>
-          <p v-if="usuario.correo" class="correo">{{ usuario.correo }}</p>
+          <p v-if="usuario.correo" class="correo">{{ usuario.correo }} · v. {{ version }}</p>
         </div>
       </header>
 
@@ -141,7 +259,7 @@ async function guardarEstablecimiento() {
           @click="pestana = 'establecimiento'"
         >
           <IconBuildingHospital :size="18" stroke-width="1.5" />
-          Establecimiento
+          <span>Establecimiento</span>
         </button>
         <button
           type="button"
@@ -151,7 +269,17 @@ async function guardarEstablecimiento() {
           @click="pestana = 'servicios'"
         >
           <IconStethoscope :size="18" stroke-width="1.5" />
-          Servicios
+          <span>Servicios</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          :aria-selected="pestana === 'actividades'"
+          :class="{ activo: pestana === 'actividades' }"
+          @click="pestana = 'actividades'"
+        >
+          <IconClipboardList :size="18" stroke-width="1.5" />
+          <span>Otras actividades</span>
         </button>
       </div>
 
@@ -163,11 +291,63 @@ async function guardarEstablecimiento() {
         </label>
 
         <label class="campo">
+          <IconNetwork :size="18" stroke-width="1.5" />
+          <input v-model="form.redSalud" type="text" placeholder="Red de salud" />
+        </label>
+
+        <label class="campo">
+          <IconSitemap :size="18" stroke-width="1.5" />
+          <input v-model="form.microRed" type="text" placeholder="Micro red" />
+        </label>
+
+        <label class="campo">
           <IconBuildingHospital :size="18" stroke-width="1.5" />
           <input
             v-model="form.centroSalud"
             type="text"
-            placeholder="Centro de salud"
+            placeholder="Puesto / Centro de salud"
+          />
+        </label>
+
+        <label class="campo">
+          <IconCertificate :size="18" stroke-width="1.5" />
+          <input
+            v-model="form.procesoSerum"
+            type="text"
+            placeholder="Proceso de SERUMS"
+          />
+        </label>
+
+        <label class="campo">
+          <IconUser :size="18" stroke-width="1.5" />
+          <input
+            v-model="form.apellidosNombres"
+            type="text"
+            placeholder="Apellidos y nombres"
+          />
+        </label>
+
+        <label class="campo">
+          <IconBriefcase :size="18" stroke-width="1.5" />
+          <input v-model="form.profesion" type="text" placeholder="Profesión" />
+        </label>
+
+        <label class="campo">
+          <IconId :size="18" stroke-width="1.5" />
+          <input v-model="form.dni" type="text" placeholder="DNI" />
+        </label>
+
+        <label class="campo">
+          <IconMapPin :size="18" stroke-width="1.5" />
+          <input v-model="form.region" type="text" placeholder="Región" />
+        </label>
+
+        <label class="campo">
+          <IconCalendarEvent :size="18" stroke-width="1.5" />
+          <input
+            v-model="form.fechaInicio"
+            type="text"
+            placeholder="Fecha de inicio"
           />
         </label>
 
@@ -220,13 +400,24 @@ async function guardarEstablecimiento() {
       </template>
 
       <!-- ------------------------------- Servicios ------------------------------ -->
-      <template v-else>
+      <template v-else-if="pestana === 'servicios'">
         <div class="seccion-head">
           <p class="subtitulo">Servicios</p>
-          <button type="button" class="btn-agregar" @click="abrirCrear">
-            <IconPlus :size="18" stroke-width="1.5" />
-            Agregar
-          </button>
+          <div class="seccion-acciones">
+            <button
+              type="button"
+              class="btn-refrescar secundario"
+              :disabled="refrescando"
+              @click="refrescarServicios"
+            >
+              <IconRefresh :size="17" stroke-width="1.5" />
+              {{ refrescando ? 'Refrescando...' : 'Refrescar' }}
+            </button>
+            <button type="button" class="btn-agregar" @click="abrirCrear">
+              <IconPlus :size="18" stroke-width="1.5" />
+              Agregar
+            </button>
+          </div>
         </div>
 
         <ul v-if="lista.length" class="lista">
@@ -236,6 +427,24 @@ async function guardarEstablecimiento() {
               <span v-if="s.abreviatura" class="abrev">{{
                 s.abreviatura.toUpperCase()
               }}</span>
+              <div class="tipo-switch" role="group" :aria-label="`Tipo de ${s.servicio}`">
+                <button
+                  type="button"
+                  :class="{ activo: s.tipo === 'int' }"
+                  :disabled="cambiandoTipo === s.servicio"
+                  @click="cambiarTipo(s, 'int')"
+                >
+                  Intramural
+                </button>
+                <button
+                  type="button"
+                  :class="{ activo: s.tipo === 'ext' }"
+                  :disabled="cambiandoTipo === s.servicio"
+                  @click="cambiarTipo(s, 'ext')"
+                >
+                  Extramural
+                </button>
+              </div>
             </div>
             <div class="ops">
               <button type="button" class="op" title="Editar" @click="abrirEditar(s)">
@@ -255,12 +464,57 @@ async function guardarEstablecimiento() {
 
         <p v-else class="vacio">Aún no hay servicios registrados.</p>
       </template>
+
+      <!-- --------------------------- Otras actividades --------------------------- -->
+      <template v-else>
+        <div class="seccion-head">
+          <p class="subtitulo">Otras actividades</p>
+          <button type="button" class="btn-agregar" @click="abrirCrearActividad">
+            <IconPlus :size="18" stroke-width="1.5" />
+            Agregar
+          </button>
+        </div>
+
+        <ul v-if="listaActividades.length" class="lista">
+          <li v-for="a in listaActividades" :key="a">
+            <div class="info">
+              <span class="nombre">{{ capitalizar(a) }}</span>
+            </div>
+            <div class="ops">
+              <button
+                type="button"
+                class="op"
+                title="Editar"
+                @click="abrirEditarActividad(a)"
+              >
+                <IconPencil :size="18" stroke-width="1.5" />
+              </button>
+              <button
+                type="button"
+                class="op peligro"
+                title="Eliminar"
+                @click="porEliminarActividad = a"
+              >
+                <IconTrash :size="18" stroke-width="1.5" />
+              </button>
+            </div>
+          </li>
+        </ul>
+
+        <p v-else class="vacio">Aún no hay otras actividades registradas.</p>
+      </template>
     </div>
 
     <ModalServicio
       v-if="modal"
       :servicio="modal.servicio"
       @cerrado="modal = null"
+    />
+
+    <ModalActividad
+      v-if="modalActividad"
+      :actividad="modalActividad.actividad"
+      @cerrado="modalActividad = null"
     />
 
     <!-- Confirmación de eliminación -->
@@ -281,6 +535,42 @@ async function guardarEstablecimiento() {
           <button type="button" class="eliminar" :disabled="eliminando" @click="eliminar">
             <IconTrash :size="18" stroke-width="1.5" />
             {{ eliminando ? 'Eliminando...' : 'Eliminar' }}
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Confirmación de eliminación de actividad -->
+    <div
+      v-if="porEliminarActividad"
+      class="overlay"
+      @click.self="porEliminarActividad = null"
+    >
+      <div class="confirmar med-card" role="alertdialog" aria-modal="true">
+        <IconAlertTriangle :size="34" class="aviso" stroke-width="1.5" />
+        <h2>Eliminar actividad</h2>
+        <p>
+          ¿Seguro que quieres eliminar
+          <strong>{{ capitalizar(porEliminarActividad) }}</strong>?
+        </p>
+        <p class="nota">Los días ya registrados no se borrarán.</p>
+
+        <div class="acciones">
+          <button
+            type="button"
+            class="secundario"
+            @click="porEliminarActividad = null"
+          >
+            Cancelar
+          </button>
+          <button
+            type="button"
+            class="eliminar"
+            :disabled="eliminandoActividad"
+            @click="eliminarActividad"
+          >
+            <IconTrash :size="18" stroke-width="1.5" />
+            {{ eliminandoActividad ? 'Eliminando...' : 'Eliminar' }}
           </button>
         </div>
       </div>
@@ -337,24 +627,27 @@ async function guardarEstablecimiento() {
   gap: 1rem;
 }
 
-/* Pestañas (modelo tabs): Establecimiento | Servicios */
+/* Pestañas (modelo tabs): Establecimiento | Servicios | Otras actividades */
 .tabs {
   display: flex;
   gap: 0.25rem;
   width: 100%;
+  min-width: 0;
   border-bottom: 2px solid var(--med-border);
 }
 
 .tabs button {
-  flex: 1;
+  flex: 1 1 0;
+  min-width: 0;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 0.4rem;
+  gap: 0.3rem;
   /* Se monta sobre la línea inferior del contenedor. */
   margin-bottom: -2px;
-  padding: 0.6rem 0.75rem;
-  font-size: 0.85rem;
+  padding: 0.5rem 0.3rem;
+  font-size: 0.78rem;
+  line-height: 1.15;
   font-weight: 600;
   color: var(--med-text-muted);
   background: transparent;
@@ -364,6 +657,17 @@ async function guardarEstablecimiento() {
   box-shadow: none;
   transition: color var(--med-transition), background var(--med-transition),
     border-color var(--med-transition);
+}
+
+.tabs button svg {
+  flex-shrink: 0;
+}
+
+.tabs button span {
+  min-width: 0;
+  text-align: center;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .tabs button:hover:not(.activo) {
@@ -395,12 +699,55 @@ async function guardarEstablecimiento() {
   color: var(--med-text-muted);
 }
 
-.btn-agregar {
+.btn-agregar,
+.btn-refrescar {
   display: flex;
   align-items: center;
   gap: 0.35rem;
   padding: 0.45rem 0.8rem;
   font-size: 0.85rem;
+}
+
+.seccion-acciones {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.tipo-switch {
+  display: inline-flex;
+  align-self: flex-start;
+  margin-top: 0.35rem;
+  padding: 0.15rem;
+  gap: 0.15rem;
+  background: var(--med-blue-100);
+  border: 1px solid var(--med-border);
+  border-radius: var(--med-radius-sm);
+}
+
+.tipo-switch button {
+  padding: 0.2rem 0.55rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--med-blue-700);
+  background: transparent;
+  box-shadow: none;
+  border-radius: calc(var(--med-radius-sm) - 3px);
+}
+
+.tipo-switch button:hover:not(.activo):not(:disabled) {
+  transform: none;
+  box-shadow: none;
+  background: rgba(255, 255, 255, 0.6);
+}
+
+.tipo-switch button.activo {
+  background: var(--med-surface);
+  box-shadow: var(--med-shadow);
+}
+
+.tipo-switch button.activo:hover {
+  transform: none;
 }
 
 /* Campo con icono + input dentro de un borde (igual que en los modales). */
